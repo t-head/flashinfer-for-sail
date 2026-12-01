@@ -36,6 +36,33 @@ from tests.test_helpers.sampling import (
 pytestmark = pytest.mark.gpu_exclusive
 
 
+@pytest.mark.parametrize("module_name", ["sampling", "topk"])
+@pytest.mark.parametrize("ppu_env", [False, True])
+@pytest.mark.parametrize("native_root", [None, "/usr/local/PPU_SDK"])
+def test_ppu_sampling_jit_flags(monkeypatch, module_name, ppu_env, native_root):
+    from flashinfer.jit import sampling, topk
+
+    module = {"sampling": sampling, "topk": topk}[module_name]
+    if ppu_env:
+        monkeypatch.setenv("PPU_SDK", "/usr/local/PPU_SDK")
+    else:
+        monkeypatch.delenv("PPU_SDK", raising=False)
+    monkeypatch.setattr(module, "ppu_sdk_root", lambda: native_root)
+    monkeypatch.setattr(module, "gen_jit_spec", lambda *args, **kwargs: kwargs)
+
+    spec = getattr(module, f"gen_{module_name}_module")()
+    expected = ["-lineinfo"] if module_name == "topk" else []
+    if ppu_env and native_root is None:
+        expected += [
+            "-DFLASHINFER_PPU_BUILD=1",
+            "-include",
+            str(
+                module.jit_env.FLASHINFER_INCLUDE_DIR / "flashinfer/ppu_cccl_compat.cuh"
+            ),
+        ]
+    assert spec["extra_cuda_cflags"] == expected
+
+
 def normal_distribution(std):
     def normal_noise(shape, device):
         return torch.randn(shape, device=device) * std
