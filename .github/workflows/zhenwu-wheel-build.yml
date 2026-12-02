@@ -50,7 +50,7 @@ jobs:
           submodules: recursive
 
       - name: "构建 wheel (纯 JIT, 810E)"
-        uses: t-head/ppu-scheduler-action@main
+        uses: t-head/ci-infra/cluster-run@main
         with:
           nnodes: 0
           nproc_per_node: 1

@@ -48,7 +48,7 @@ jobs:
           submodules: recursive
 
       - name: Run tests on Zhenwu 810E
-        uses: t-head/ppu-scheduler-action@main
+        uses: t-head/ci-infra/cluster-run@main
         with:
           nnodes: 0
           nproc_per_node: 1
