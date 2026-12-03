@@ -292,6 +292,12 @@ def build_cuda_cflags(
             # and the PDL grid-dependency wait.
             "-DFLASHINFER_PPU_BUILD=1",
         ]
+    elif "PPU_SDK" in os.environ:
+        cuda_cflags += [
+            "-DFLASHINFER_PPU_BUILD=1",
+            "-include",
+            str(jit_env.FLASHINFER_INCLUDE_DIR / "flashinfer/ppu_cccl_compat.cuh"),
+        ]
 
     env_extra_cuda_cflags = parse_env_flags("FLASHINFER_EXTRA_CUDAFLAGS")
     if env_extra_cuda_cflags is not None:
