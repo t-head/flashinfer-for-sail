@@ -1074,6 +1074,23 @@ def test_fused_add_rmsnorm_fp8_block_quant_rejects_bad_outputs(bad):
         )
 
 
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+@pytest.mark.parametrize("eps", [0.0, 1e-6, 1e-5])
+@pytest.mark.parametrize("specify_out", [False, True])
+@pytest.mark.parametrize("contiguous", [False, True])
+def test_gemma_norm_unit_input(dtype, eps, specify_out, contiguous):
+    x = torch.ones((16, 6144 if contiguous else 6160), dtype=dtype, device="cuda")
+    x = x[:, :6144]
+    weight = torch.full_like(x[0], 0.5)
+    if specify_out:
+        out = torch.empty_like(x)
+        result = flashinfer.norm.gemma_rmsnorm(x, weight, eps, out=out)
+        assert result is out
+    else:
+        result = flashinfer.norm.gemma_rmsnorm(x, weight, eps)
+    torch.testing.assert_close(result, torch.full_like(x, 1.5), rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("batch_size", [1, 19, 99, 989])
 @pytest.mark.parametrize("hidden_size", [111, 500, 1024, 3072, 3584, 4096, 8192, 16384])
 @pytest.mark.parametrize("dtype", [torch.float16])

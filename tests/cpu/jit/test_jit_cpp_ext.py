@@ -152,6 +152,72 @@ def test_ppu_sdk_root_preserves_cuda_when_nvcc_is_available(monkeypatch):
 
 
 @pytest.mark.cpu_only
+@pytest.mark.parametrize("module_name", ["sampling", "topk", "norm"])
+@pytest.mark.parametrize("ppu_sdk", [False, True])
+@pytest.mark.parametrize("native_root", [None, "/usr/local/PPU_SDK"])
+@pytest.mark.parametrize("module_arch", [False, True])
+def test_ppu_cccl_jit_flags(
+    monkeypatch, module_name, ppu_sdk, native_root, module_arch
+):
+    from flashinfer.jit import norm, sampling, topk
+
+    module = {"sampling": sampling, "topk": topk, "norm": norm}[module_name]
+    if ppu_sdk:
+        monkeypatch.setenv("PPU_SDK", "/usr/local/PPU_SDK")
+    else:
+        monkeypatch.delenv("PPU_SDK", raising=False)
+    monkeypatch.delenv("CC", raising=False)
+    monkeypatch.delenv("FLASHINFER_EXTRA_CUDAFLAGS", raising=False)
+    monkeypatch.setattr(module, "gen_jit_spec", lambda *args, **kwargs: kwargs)
+    monkeypatch.setattr(cpp_ext.sailify_staging, "ppu_sdk_root", lambda: native_root)
+    monkeypatch.setattr(cpp_ext, "get_cuda_version", lambda: cpp_ext.Version("13.0"))
+    monkeypatch.setattr(cpp_ext, "_convert_nvcc_flags_to_hgcc", lambda flags: flags)
+    global_flags = ["-gencode=arch=compute_89,code=sm_89", "-DGLOBAL_FLAG"]
+    monkeypatch.setattr(
+        cpp_ext,
+        "CompilationContext",
+        lambda: SimpleNamespace(get_nvcc_flags_list=lambda **kwargs: global_flags),
+    )
+
+    spec = getattr(module, f"gen_{module_name}_module")()
+    module_flags = spec.get("extra_cuda_cflags", [])
+    expected_module_flags = {
+        "sampling": [],
+        "topk": ["-lineinfo"],
+        "norm": ["-DENABLE_BF16", "-DENABLE_FP8"],
+    }
+    assert module_flags == expected_module_flags[module_name]
+    if module_arch:
+        module_flags = module_flags + ["-gencode=arch=compute_80,code=sm_80"]
+    flags = cpp_ext.build_cuda_cflags([], module_flags)
+    expected = [
+        "$common_cflags",
+        "--compiler-options=-fPIC",
+        "--expt-relaxed-constexpr",
+        "-static-global-template-stub=false",
+    ]
+    expected += global_flags[1:] if module_arch else global_flags
+    expected += module_flags
+    if native_root:
+        expected += [
+            f"-I{native_root}/include",
+            "-include compatible_wrapper.h",
+            "-DTVM_FFI_CUBIN_LAUNCHER_USE_PPU",
+            "-DFLASHINFER_PPU_BUILD=1",
+        ]
+    elif ppu_sdk:
+        expected += [
+            "-DFLASHINFER_PPU_BUILD=1",
+            "-include",
+            str(
+                cpp_ext.jit_env.FLASHINFER_INCLUDE_DIR
+                / "flashinfer/ppu_cccl_compat.cuh"
+            ),
+        ]
+    assert flags == expected
+
+
+@pytest.mark.cpu_only
 def test_nvcc_parallelism_flags_use_flashinfer_nvcc_threads(monkeypatch):
     monkeypatch.setenv("FLASHINFER_NVCC_THREADS", "4")
 
