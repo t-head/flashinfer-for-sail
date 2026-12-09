@@ -55,7 +55,10 @@ jobs:
           nnodes: 0
           nproc_per_node: 1
           node_selector: "board-type=OAM-810E"
-          host_volumes: "/nas_aisw:/nas_aisw,/wl_nas:/mnt/wl_nas"
+          # NAS roots are read-only by cluster-run policy. The publish script does
+          # `rm -rf $ARTIFACT_DIR` on the per-run directory itself, which needs write
+          # permission on its parent, so the whole artifact root is declared rw.
+          host_volumes: /wl_nas/flashinfer-ci:/mnt/wl_nas/flashinfer-ci:rw
           image: ${{ env.PPU_IMAGE }}
           source_dir: ${{ env.PPU_SOURCE_DIR }}
           namespace: ppu-sched
