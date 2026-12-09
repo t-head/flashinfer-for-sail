@@ -53,7 +53,8 @@ jobs:
           nnodes: 0
           nproc_per_node: 1
           node_selector: "board-type=OAM-810E"
-          host_volumes: "/nas_aisw:/nas_aisw,/wl_nas:/mnt/wl_nas"
+          # NAS roots are mounted read-only by cluster-run policy and this job
+          # only reads them, so no host_volumes declaration is needed.
           image: ${{ env.PPU_IMAGE }}
           source_dir: ${{ env.PPU_SOURCE_DIR }}
           namespace: ppu-sched
